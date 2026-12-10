@@ -46,7 +46,7 @@
   var status=document.getElementById('status');
   var startBtn=document.getElementById('start');
   var stopBtn=document.getElementById('stop');
-  var scanner=null, running=false, locked=false;
+  var scanner=null, running=false, locked=false, audioCtx=null;
 
   function validToken(v){return /^[a-f0-9]{64}$/i.test(String(v||''));}
   function extractToken(value){
@@ -77,8 +77,28 @@
   function setRunning(value){
     running=value;startBtn.disabled=value;stopBtn.disabled=!value;
   }
+  function prepareFeedback(){
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(AC&&!audioCtx)audioCtx=new AC();
+      if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume().catch(function(){});
+    }catch(e){}
+  }
+  function successFeedback(){
+    try{if(navigator.vibrate)navigator.vibrate([100,50,100]);}catch(e){}
+    try{
+      if(!audioCtx){var AC=window.AudioContext||window.webkitAudioContext;if(AC)audioCtx=new AC();}
+      if(audioCtx){
+        var osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+        osc.type='sine';osc.frequency.value=880;gain.gain.value=0.12;
+        osc.connect(gain);gain.connect(audioCtx.destination);
+        osc.start();osc.stop(audioCtx.currentTime+0.14);
+      }
+    }catch(e){}
+  }
   async function startCamera(){
     if(running||locked)return;
+    prepareFeedback();
     if(!window.Html5Qrcode){status.textContent='Pustaka kamera belum termuat. Periksa koneksi internet lalu muat ulang.';return;}
     locked=false;
     scanner=new Html5Qrcode('reader');
@@ -99,7 +119,8 @@
           if(locked)return;locked=true;
           var token=extractToken(decoded);
           if(!token){locked=false;status.textContent='Kode terbaca, tetapi bukan QR identitas RT.004 RW.02.';return;}
-          status.textContent='QR terbaca. Menghentikan kamera dan memvalidasi...';
+          successFeedback();
+          status.textContent='QR identitas dikenali! BIP dan getaran aktif. Menghentikan kamera dan memvalidasi... Menghentikan kamera dan memvalidasi...';
           scanner.stop().catch(function(){}).finally(function(){setRunning(false);destination(token,decoded);});
         },
         function(){}
